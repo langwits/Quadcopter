@@ -1,0 +1,29 @@
+# Keil编译目录
+Objects/
+Listings/
+
+# Keil个人配置
+*.uvguix.*
+*.uvoptx
+
+# 编译中间文件
+*.obj
+*.o
+*.d
+*.crf
+*.axf
+*.map
+*.lst
+*.lnp
+*.htm
+*.iex
+*.tra
+*.dep
+
+# 调试器日志
+JLinkLog.txt
+JLinkSettings.ini
+
+# 临时文件
+*.bak
+*.tmp
