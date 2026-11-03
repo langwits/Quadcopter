@@ -16,7 +16,7 @@
 void Bluetooth_Init(void);
 void Bluetooth_SendByte(uint8_t data);
 void Bluetooth_SendString(char *str);
-void Bluetooth_SendData(float* accel, float* gyro, float* mag, float* ms);
+void Bluetooth_SendData(float* accel, float* gyro, float* mag);
 
 // 串口1中断处理函数
 void USART1_IRQHandler(void);

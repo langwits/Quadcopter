@@ -110,12 +110,12 @@ void Task_Sensor_Read(void *p_arg)
     uint8_t mpu_ok;
     uint8_t hmc_ok;
 
-#if OS_CRITICAL_METHOD == 3
-    OS_CPU_SR cpu_sr = 0;
-#endif
+	#if OS_CRITICAL_METHOD == 3
+		OS_CPU_SR cpu_sr = 0;
+	#endif
 
     while (1) {
-        /* 分别读取两个传感器，并保存返回状态 */
+        //1.分别读取两个传感器，并保存返回状态
 		mpu_ok = GY86_ReadMPU6050(&mpu);
 		hmc_ok = GY86_ReadHMC5883L(&hmc);
 
@@ -123,63 +123,25 @@ void Task_Sensor_Read(void *p_arg)
 		g_hmc_read_status = hmc_ok;
         OS_ENTER_CRITICAL();
 
+		//2.根据读取状态改变全局传感器变量
         /* MPU读取成功，才更新MPU数据 */
         if (mpu_ok == I2C_OK) {
             g_sensor.mpu = mpu;
         }
-
         /* HMC读取成功，才更新磁力计数据 */
         if (hmc_ok == I2C_OK) {
             g_sensor.hmc = hmc;
         }
 
-        /* 不使用气压计，保持对应数据为0 */
-        g_sensor.ms5611.alt   = 0.0f;
-        g_sensor.ms5611.press = 0.0f;
-        g_sensor.ms5611.temp  = 0.0f;
-
-        /* 任意传感器读取成功，都表示产生了一次有效更新 */
+        //3.任意传感器读取成功，都表示产生了一次有效更新
         if ((mpu_ok == I2C_OK) || (hmc_ok == I2C_OK)) {
             g_sensor.updated = 1;
         }
 
         OS_EXIT_CRITICAL();
-
-        OSTimeDlyHMSM(0, 0, 0, 10);
+        OSTimeDlyHMSM(0, 0, 0, 10);//10ms周期，提高响应速度
     }
 }
-
-//void Task_Sensor_Read(void *p_arg)
-//{
-//    (void)p_arg;
-//    GY86_MPU6050_Data  mpu;
-//    GY86_HMC5883L_Data hmc;
-//    GY86_MS5611_Data   ms5611;
-//    uint8_t ms5611_status = I2C_OK;
-//	#if OS_CRITICAL_METHOD == 3
-//    OS_CPU_SR cpu_sr = 0;   // 添加这一行
-//	#endif
-//    while (1) {
-//        // 读取MPU6050和HMC5883L数据（这些操作很快）
-//        GY86_ReadMPU6050(&mpu);
-//        GY86_ReadHMC5883L(&hmc);
-//        
-//        // 非阻塞读取MS5611数据
-//        //ms5611_status = GY86_ReadMS5611_NonBlocking(&ms5611);
-//        
-//        // 只有当MS5611数据读取完成时，才更新全局传感器数据
-//       // if (ms5611_status == I2C_OK) {
-//            OS_ENTER_CRITICAL();
-//            g_sensor.mpu = mpu;
-//            g_sensor.hmc = hmc;
-//            g_sensor.ms5611 = ms5611;
-//            g_sensor.updated = 1;
-//            OS_EXIT_CRITICAL();
-//       // }
-
-//        OSTimeDlyHMSM(0, 0, 0, 10);   // 1ms 周期，提高响应速度
-//    }
-//}
 
 void Task_Motor_Control(void *p_arg)
 {
@@ -193,8 +155,6 @@ void Task_Motor_Control(void *p_arg)
 	#endif
 	
     while (1) {
-        // 等待 10ms 或等待新数据（可结合信号量，简单起见用延时）
-//        OSTimeDlyHMSM(0, 0, 0, 1);
 		//等待 PPM 通知才运行
 		OSSemPend(g_motorRunSem, 0, &err);
         // 读取最新的 PPM 通道值和传感器数据
@@ -231,13 +191,12 @@ void Task_Bluetooth_TX(void *p_arg)
         OSTimeDlyHMSM(0, 0, 0, 50);   // 50ms 发送一次
 
         OS_ENTER_CRITICAL();
-        accel[0] = g_sensor.mpu.ax_g; accel[1] = g_sensor.mpu.ay_g; accel[2] = g_sensor.mpu.az_g;
-        gyro[0]  = g_sensor.mpu.gx_dps; gyro[1] = g_sensor.mpu.gy_dps; gyro[2] = g_sensor.mpu.gz_dps;
+        accel[0] = g_sensor.mpu.ax_mps2; accel[1] = g_sensor.mpu.ay_mps2; accel[2] = g_sensor.mpu.az_mps2;
+        gyro[0]  = g_sensor.mpu.gx_radps; gyro[1] = g_sensor.mpu.gy_radps; gyro[2] = g_sensor.mpu.gz_radps;
         mag[0]   = g_sensor.hmc.hx_g; mag[1] = g_sensor.hmc.hy_g; mag[2] = g_sensor.hmc.hz_g;
-        ms[0]    = g_sensor.ms5611.alt; ms[1] = g_sensor.ms5611.press; ms[2] = g_sensor.ms5611.temp;
         OS_EXIT_CRITICAL();
 
-        Bluetooth_SendData(accel, gyro, mag, ms);
+        Bluetooth_SendData(accel, gyro, mag);
     }
 }
 

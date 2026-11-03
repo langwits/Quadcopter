@@ -112,7 +112,7 @@ static void Int2Str(int32_t num, char *str, uint8_t *len)
     *len = i;
 }
 // 非阻塞发送传感器数据
-void Bluetooth_SendData(float* accel, float* gyro, float* mag, float* ms) {
+void Bluetooth_SendData(float* accel, float* gyro, float* mag) {
 //    char buffer[512];
 //    
 //    snprintf(buffer, sizeof(buffer),
@@ -153,14 +153,6 @@ void Bluetooth_SendData(float* accel, float* gyro, float* mag, float* ms) {
     Bluetooth_SendString("MY:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
     Int2Str((int32_t)(mag[2] * 100), buf, &len);
     Bluetooth_SendString("MZ:"); Bluetooth_SendString(buf); Bluetooth_SendString("  ");
-
-    // 气压计
-    Int2Str((int32_t)(ms[0] * 100), buf, &len);
-    Bluetooth_SendString("ALT:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
-    Int2Str((int32_t)(ms[1] * 100), buf, &len);
-    Bluetooth_SendString("P:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
-    Int2Str((int32_t)(ms[2] * 100), buf, &len);
-    Bluetooth_SendString("T:"); Bluetooth_SendString(buf);
 
     Bluetooth_SendString("\r\n");
 	

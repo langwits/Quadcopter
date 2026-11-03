@@ -25,7 +25,6 @@ extern OS_EVENT *g_ppmSem;
 typedef struct {
     GY86_MPU6050_Data  mpu;
     GY86_HMC5883L_Data hmc;
-    GY86_MS5611_Data   ms5611;
     uint8_t            updated;
 } SensorData_t;
 
