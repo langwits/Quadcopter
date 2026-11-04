@@ -179,25 +179,66 @@ void Task_Motor_Control(void *p_arg)
     }
 }
 
+//void Task_Bluetooth_TX(void *p_arg)
+//{
+//    (void)p_arg;
+//    float accel[3], gyro[3], mag[3], ms[3];
+//	#if OS_CRITICAL_METHOD == 3
+//    OS_CPU_SR cpu_sr = 0;   // 添加这一行
+//	#endif
+//	
+//    while (1) {
+//        OSTimeDlyHMSM(0, 0, 0, 50);   // 50ms 发送一次
+
+//        OS_ENTER_CRITICAL();
+//        accel[0] = g_sensor.mpu.ax_mps2; accel[1] = g_sensor.mpu.ay_mps2; accel[2] = g_sensor.mpu.az_mps2;
+//        gyro[0]  = g_sensor.mpu.gx_radps; gyro[1] = g_sensor.mpu.gy_radps; gyro[2] = g_sensor.mpu.gz_radps;
+//        mag[0]   = g_sensor.hmc.hx_g; mag[1] = g_sensor.hmc.hy_g; mag[2] = g_sensor.hmc.hz_g;
+//        OS_EXIT_CRITICAL();
+
+//        Bluetooth_SendData(accel, gyro, mag);
+//    }
+//}
+
 void Task_Bluetooth_TX(void *p_arg)
 {
     (void)p_arg;
-    float accel[3], gyro[3], mag[3], ms[3];
-	#if OS_CRITICAL_METHOD == 3
-    OS_CPU_SR cpu_sr = 0;   // 添加这一行
-	#endif
-	
+
+    float accel[3];
+    float gyro[3];
+    int16_t mag[3];
+
+    uint8_t mpu_valid;
+    uint8_t mag_valid;
+
+#if OS_CRITICAL_METHOD == 3
+    OS_CPU_SR cpu_sr = 0;
+#endif
+
     while (1) {
-        OSTimeDlyHMSM(0, 0, 0, 50);   // 50ms 发送一次
+        // 50ms发送一次，即20Hz
+        OSTimeDlyHMSM(0, 0, 0, 50);
 
         OS_ENTER_CRITICAL();
-        accel[0] = g_sensor.mpu.ax_mps2; accel[1] = g_sensor.mpu.ay_mps2; accel[2] = g_sensor.mpu.az_mps2;
-        gyro[0]  = g_sensor.mpu.gx_radps; gyro[1] = g_sensor.mpu.gy_radps; gyro[2] = g_sensor.mpu.gz_radps;
-        mag[0]   = g_sensor.hmc.hx_g; mag[1] = g_sensor.hmc.hy_g; mag[2] = g_sensor.hmc.hz_g;
+
+        // 加速度，单位m/s²
+        accel[0] = g_sensor.mpu.ax_mps2;accel[1] = g_sensor.mpu.ay_mps2;accel[2] = g_sensor.mpu.az_mps2;
+
+        // 角速度，单位rad/s
+        gyro[0] = g_sensor.mpu.gx_radps;gyro[1] = g_sensor.mpu.gy_radps;gyro[2] = g_sensor.mpu.gz_radps;
+
+        // 匿名上位机使用HMC5883L原始计数
+        mag[0] = g_sensor.hmc.hx;
+        mag[1] = g_sensor.hmc.hy;
+        mag[2] = g_sensor.hmc.hz;
+
+        // 保存本次传感器读取状态
+        mpu_valid =(g_mpu_read_status == I2C_OK) ? 1u : 0u;
+
+        mag_valid =(g_hmc_read_status == I2C_OK) ? 1u : 0u;
+
         OS_EXIT_CRITICAL();
 
-        Bluetooth_SendData(accel, gyro, mag);
+        Bluetooth_SendData(accel,gyro,mag,mpu_valid,mag_valid);
     }
 }
-
-

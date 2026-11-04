@@ -16,7 +16,11 @@
 void Bluetooth_Init(void);
 void Bluetooth_SendByte(uint8_t data);
 void Bluetooth_SendString(char *str);
-void Bluetooth_SendData(float* accel, float* gyro, float* mag);
+////HC蓝牙助手
+//void Bluetooth_SendData(float* accel, float* gyro, float* mag);
+
+//匿名上位机
+void Bluetooth_SendData(float *accel,float *gyro,int16_t *mag,uint8_t mpu_valid,uint8_t mag_valid);
 
 // 串口1中断处理函数
 void USART1_IRQHandler(void);

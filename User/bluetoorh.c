@@ -111,51 +111,186 @@ static void Int2Str(int32_t num, char *str, uint8_t *len)
     str[i] = 0;
     *len = i;
 }
-// 非阻塞发送传感器数据
-void Bluetooth_SendData(float* accel, float* gyro, float* mag) {
-//    char buffer[512];
-//    
-//    snprintf(buffer, sizeof(buffer),
-//        "ACC: X=%7.3f Y=%7.3f Z=%7.3f m/s2\r\n"
-//        "GYR: X=%7.2f Y=%7.2f Z=%7.2f rad/s\r\n"
-//        "MAG: X=%7.3f Y=%7.3f Z=%7.3f G\r\n"
-//        "BAR: P=%7.2f hPa, H=%7.2f m, T=%5.2f 0c\r\n"
-//        "----------------------------------------\r\n",
-//        accel[0], accel[1], accel[2],
-//        gyro[0], gyro[1], gyro[2],
-//        mag[0], mag[1], mag[2],
-//        ms[0], ms[1], ms[2]);
-//    
-//    Bluetooth_SendString(buffer);
-	    char buf[64];
-    uint8_t len;
+//// 非阻塞发送传感器数据
+//void Bluetooth_SendData(float* accel, float* gyro, float* mag) {
+////    char buffer[512];
+////    
+////    snprintf(buffer, sizeof(buffer),
+////        "ACC: X=%7.3f Y=%7.3f Z=%7.3f m/s2\r\n"
+////        "GYR: X=%7.2f Y=%7.2f Z=%7.2f rad/s\r\n"
+////        "MAG: X=%7.3f Y=%7.3f Z=%7.3f G\r\n"
+////        "BAR: P=%7.2f hPa, H=%7.2f m, T=%5.2f 0c\r\n"
+////        "----------------------------------------\r\n",
+////        accel[0], accel[1], accel[2],
+////        gyro[0], gyro[1], gyro[2],
+////        mag[0], mag[1], mag[2],
+////        ms[0], ms[1], ms[2]);
+////    
+////    Bluetooth_SendString(buffer);
+//	    char buf[64];
+//    uint8_t len;
 
-    // 加速度
-    Int2Str((int32_t)(accel[0] * 100), buf, &len);
-    Bluetooth_SendString("AX:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
-    Int2Str((int32_t)(accel[1] * 100), buf, &len);
-    Bluetooth_SendString("AY:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
-    Int2Str((int32_t)(accel[2] * 100), buf, &len);
-    Bluetooth_SendString("AZ:"); Bluetooth_SendString(buf); Bluetooth_SendString("  ");
+//    // 加速度
+//    Int2Str((int32_t)(accel[0] * 100), buf, &len);
+//    Bluetooth_SendString("AX:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
+//    Int2Str((int32_t)(accel[1] * 100), buf, &len);
+//    Bluetooth_SendString("AY:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
+//    Int2Str((int32_t)(accel[2] * 100), buf, &len);
+//    Bluetooth_SendString("AZ:"); Bluetooth_SendString(buf); Bluetooth_SendString("  ");
 
-    // 陀螺仪
-    Int2Str((int32_t)(gyro[0] * 100), buf, &len);
-    Bluetooth_SendString("GX:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
-    Int2Str((int32_t)(gyro[1] * 100), buf, &len);
-    Bluetooth_SendString("GY:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
-    Int2Str((int32_t)(gyro[2] * 100), buf, &len);
-    Bluetooth_SendString("GZ:"); Bluetooth_SendString(buf); Bluetooth_SendString("  ");
+//    // 陀螺仪
+//    Int2Str((int32_t)(gyro[0] * 100), buf, &len);
+//    Bluetooth_SendString("GX:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
+//    Int2Str((int32_t)(gyro[1] * 100), buf, &len);
+//    Bluetooth_SendString("GY:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
+//    Int2Str((int32_t)(gyro[2] * 100), buf, &len);
+//    Bluetooth_SendString("GZ:"); Bluetooth_SendString(buf); Bluetooth_SendString("  ");
 
-    // 磁力计
-    Int2Str((int32_t)(mag[0] * 100), buf, &len);
-    Bluetooth_SendString("MX:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
-    Int2Str((int32_t)(mag[1] * 100), buf, &len);
-    Bluetooth_SendString("MY:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
-    Int2Str((int32_t)(mag[2] * 100), buf, &len);
-    Bluetooth_SendString("MZ:"); Bluetooth_SendString(buf); Bluetooth_SendString("  ");
+//    // 磁力计
+//    Int2Str((int32_t)(mag[0] * 100), buf, &len);
+//    Bluetooth_SendString("MX:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
+//    Int2Str((int32_t)(mag[1] * 100), buf, &len);
+//    Bluetooth_SendString("MY:"); Bluetooth_SendString(buf); Bluetooth_SendString(" ");
+//    Int2Str((int32_t)(mag[2] * 100), buf, &len);
+//    Bluetooth_SendString("MZ:"); Bluetooth_SendString(buf); Bluetooth_SendString("  ");
 
-    Bluetooth_SendString("\r\n");
-	
+//    Bluetooth_SendString("\r\n");
+//	
+//}
+
+/*
+ * 匿名上位机V7协议发送
+ *
+ * 0x01帧：加速度、角速度
+ * 0x02帧：磁力计、气压计占位数据
+ */
+void Bluetooth_SendData(float *accel,float *gyro,int16_t *mag,uint8_t mpu_valid,uint8_t mag_valid)
+{
+    uint8_t frame01[19] = {0};
+    uint8_t frame02[20] = {0};
+
+    int16_t sensor_data[6];
+
+    uint8_t i;
+    uint8_t sc;
+    uint8_t ac;
+
+    /*
+     * 发送0x01帧
+     *
+     * accel单位：m/s²
+     * gyro单位：rad/s
+     */
+    if (mpu_valid != 0u) {
+        /*
+         * 匿名上位机显示约定：
+         * 加速度 = m/s² × 100
+         * 角速度 = °/s × 10
+         *
+         * rad/s × 180/π × 10
+         * = rad/s × 572.957795
+         */
+        sensor_data[0] = (int16_t)(accel[0] * 100.0f);
+        sensor_data[1] = (int16_t)(accel[1] * 100.0f);
+        sensor_data[2] = (int16_t)(accel[2] * 100.0f);
+
+        sensor_data[3] = (int16_t)(gyro[0] * 572.957795f);
+        sensor_data[4] = (int16_t)(gyro[1] * 572.957795f);
+        sensor_data[5] = (int16_t)(gyro[2] * 572.957795f);
+
+        // 匿名协议帧头
+        frame01[0] = 0xAA;
+        frame01[1] = 0xFF;
+
+        // 帧ID
+        frame01[2] = 0x01;
+
+        // 有效数据长度：6个S16 + 1个状态字节
+        frame01[3] = 13;
+
+        // 按小端顺序写入6个S16数据
+        for (i = 0; i < 6; i++) {
+            frame01[4 + i * 2] =
+                (uint8_t)((uint16_t)sensor_data[i] & 0x00FFu);
+
+            frame01[5 + i * 2] =
+                (uint8_t)(((uint16_t)sensor_data[i] >> 8) & 0x00FFu);
+        }
+
+        // SHOCK_STA，暂时未实现震动检测
+        frame01[16] = 0;
+
+        // 计算SC、AC校验
+        sc = 0;
+        ac = 0;
+
+        for (i = 0; i < 17; i++) {
+            sc = (uint8_t)(sc + frame01[i]);
+            ac = (uint8_t)(ac + sc);
+        }
+
+        frame01[17] = sc;
+        frame01[18] = ac;
+
+        // 发送整个0x01帧
+        for (i = 0; i < 19; i++) {
+            Bluetooth_SendByte(frame01[i]);
+        }
+    }
+
+    /*
+     * 发送0x02帧
+     *
+     * 当前只使用磁力计。
+     * 气压高度、温度和气压计状态保持为0。
+     */
+    sensor_data[0] = mag[0];
+    sensor_data[1] = mag[1];
+    sensor_data[2] = mag[2];
+
+    frame02[0] = 0xAA;
+	frame02[1] = 0xFF;
+
+    // 帧ID
+    frame02[2] = 0x02;
+
+    // 数据长度
+    frame02[3] = 14;
+
+    // MAG_X、MAG_Y、MAG_Z
+    for (i = 0; i < 3; i++) {
+        frame02[4 + i * 2] =
+            (uint8_t)((uint16_t)sensor_data[i] & 0x00FFu);
+
+        frame02[5 + i * 2] =
+            (uint8_t)(((uint16_t)sensor_data[i] >> 8) & 0x00FFu);
+    }
+
+    /*
+     * frame02[10]～frame02[13]：ALT_BAR，保持0
+     * frame02[14]～frame02[15]：温度，保持0
+     * frame02[16]：气压计状态，保持0
+     */
+
+    // 磁力计读取成功为1，读取失败为0
+    frame02[17] = (mag_valid != 0u) ? 1u : 0u;
+
+    // 计算SC、AC校验
+    sc = 0;
+    ac = 0;
+
+    for (i = 0; i < 18; i++) {
+        sc = (uint8_t)(sc + frame02[i]);
+        ac = (uint8_t)(ac + sc);
+    }
+
+    frame02[18] = sc;
+    frame02[19] = ac;
+
+    // 发送整个0x02帧
+    for (i = 0; i < 20; i++) {
+        Bluetooth_SendByte(frame02[i]);
+    }
 }
 
 // 蓝牙模块初始化
