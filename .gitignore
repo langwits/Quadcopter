@@ -27,3 +27,7 @@ JLinkSettings.ini
 # 临时文件
 *.bak
 *.tmp
+
+# Python 工具运行缓存
+__pycache__/
+*.py[cod]

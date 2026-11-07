@@ -12,6 +12,22 @@
 // MS5611的I2C地址是0x77 (7位地址)
 //#define MS5611_ADDR      0x77 
 
+/*传感器（陀螺仪）校准*/
+// 陀螺仪校准状态
+extern volatile uint8_t g_gyro_cal_ok;
+// 测量陀螺仪零偏
+uint8_t GY86_CalGyro(void);
+
+/*传感器读取*/
+//当地重力加速度大小
+#define LOCAL_GRAVITY_MPS2 9.7922f
+//度°转弧度rad
+#define DEG_TO_RAD 0.01745329252f
+
+// MPU6050配置为±2000°/s时的标称灵敏度
+#define MPU6050_GYRO_COUNTS_PER_DPS 16.4f
+
+
 // 传感器数据结构体（外部需要定义变量存储数据，必须声明）
 // MPU6050数据（加速度、陀螺仪）
 typedef struct {

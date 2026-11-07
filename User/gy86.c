@@ -1,5 +1,52 @@
 #include "gy86.h"
 
+#define GYRO_CAL_NUM 200u
+#define GYRO_CAL_RETRY 500u
+
+// 加速度计零偏，单位为原始计数
+static const float s_acc_bias[3] = {
+    0.0f,
+    0.0f,
+    0.0f
+};
+
+// 加速度计每g对应的原始计数
+static const float s_acc_scale[3] = {
+    4096.0f,
+    4096.0f,
+    4096.0f
+};
+
+//// 磁力计硬铁零偏，单位为原始计数
+//static const float s_mag_bias[3] = {
+//    0.0f,
+//    0.0f,
+//    0.0f
+//};
+
+//// 磁力计软铁校准矩阵
+//static const float s_mag_mat[3][3] = {
+//    {1.0f, 0.0f, 0.0f},
+//    {0.0f, 1.0f, 0.0f},
+//    {0.0f, 0.0f, 1.0f}
+//};
+// 磁力计椭球校准参数（由工具自动生成）
+// 应用方式: calibrated = s_mag_mat * (raw - s_mag_bias)
+static const float s_mag_bias[3] = {
+    -118.6541250f,
+    -45.2862966f,
+    -10.4721009f
+};
+
+static const float s_mag_mat[3][3] = {
+    {0.9512561f, -0.0026886f, 0.0062426f},
+    {-0.0026886f, 0.9598820f, 0.0039115f},
+    {0.0062426f, 0.0039115f, 1.0952438f}
+};
+
+static float s_gyro_bias[3] = {0.0f,0.0f,0.0f};
+volatile uint8_t g_gyro_cal_ok = 0u;
+
 /**
   * @brief  毫秒级延迟函数（不使用中断）
   */
@@ -18,7 +65,7 @@ void Delay_ms(uint32_t ms)
 /*------------------------------------------------------------------------------------*/
 //
 //  MPU6050初始化
-//  X轴陀螺仪时钟源,  加速度计量程±2g  ,陀螺仪量程±250°/s,  低通滤波器（260Hz）
+//  X轴陀螺仪时钟源,  加速度计量程±8g  ,陀螺仪量程±2000°/s,  低通滤波器（42Hz）
 //
 uint8_t MPU6050_Init(void){
 	 uint8_t id;
@@ -34,7 +81,7 @@ uint8_t MPU6050_Init(void){
     if(I2C_WriteByte(I2C1, MPU6050_ADDR, 0x1B, 0x18) !=I2C_OK) return 0;
     // 配置低通滤波器（42Hz）
     if(I2C_WriteByte(I2C1, MPU6050_ADDR, 0x1A, 0x03) !=I2C_OK) return 0;
-	// 采样率分频：1kHz采样率
+	// 采样率分频：1kHz / (1 + 7) = 125Hz
     if (I2C_WriteByte(I2C1, MPU6050_ADDR, 0x19, 0x07) != I2C_OK) return 0; // 8分频
 	// 关键：设置BYPASS模式，让外部设备可以直接访问
     if (I2C_WriteByte(I2C1, 0x68, 0x37, 0x02) != I2C_OK) return 0;
@@ -80,7 +127,7 @@ uint8_t GY86_Init(void){
 
 
 /**
- * @brief  读取MPU6050数据（含量程转换：加速度→g，陀螺仪→°/s）
+ * @brief  读取MPU6050数据（含量程转换：转换为加速度m/s²和角速度rad/s
  * @param  data: 存储MPU6050数据的结构体指针
  * @retval I2C_OK/I2C_ERROR
  */
@@ -101,15 +148,22 @@ uint8_t GY86_ReadMPU6050(GY86_MPU6050_Data* data) {
 	data->gy = (int16_t)(((uint16_t)buf[10] << 8) | buf[11]);
 	data->gz = (int16_t)(((uint16_t)buf[12] << 8) | buf[13]);
     // 3. 量程转换：将原始值转为物理量
-    // 加速度计量程：±8g，量化系数=4096.0f * 9.80665f
-    data->ax_mps2 = data->ax / 4096.0f * 9.80665f;
-    data->ay_mps2 = data->ay / 4096.0f * 9.80665f;
-    data->az_mps2 = data->az / 4096.0f * 9.80665f;
-    
-    // 陀螺仪量程：±2000°/s，量化系数=16.4f * 0.0174533f
-    data->gx_radps = data->gx / 16.4f * 0.0174533f;
-    data->gy_radps = data->gy / 16.4f * 0.0174533f;
-    data->gz_radps = data->gz / 16.4f * 0.0174533f;
+    // 加速度计量程：±8g，量化系数=4096.0f（默认）<校准会替换成具体测量到比例因子> * LOCAL_GRAVITY_MPS2
+    data->ax_mps2 = ((float)data->ax - s_acc_bias[0]) * LOCAL_GRAVITY_MPS2 / s_acc_scale[0];
+	data->ay_mps2 = ((float)data->ay - s_acc_bias[1]) * LOCAL_GRAVITY_MPS2 / s_acc_scale[1];
+	data->az_mps2 = ((float)data->az - s_acc_bias[2]) * LOCAL_GRAVITY_MPS2 / s_acc_scale[2];
+		
+    // 陀螺仪量程：±2000°/s，量化系数=16.4（默认） * DEG_TO_RAD
+    // 校准完成后减去开机零偏
+	if (g_gyro_cal_ok == 1u) {
+		data->gx_radps = ((float)data->gx - s_gyro_bias[0]) / MPU6050_GYRO_COUNTS_PER_DPS * DEG_TO_RAD;
+		data->gy_radps = ((float)data->gy - s_gyro_bias[1]) / MPU6050_GYRO_COUNTS_PER_DPS * DEG_TO_RAD;
+		data->gz_radps = ((float)data->gz - s_gyro_bias[2]) / MPU6050_GYRO_COUNTS_PER_DPS * DEG_TO_RAD;
+	} else {
+		data->gx_radps = (float)data->gx / MPU6050_GYRO_COUNTS_PER_DPS * DEG_TO_RAD;
+		data->gy_radps = (float)data->gy / MPU6050_GYRO_COUNTS_PER_DPS * DEG_TO_RAD;
+		data->gz_radps = (float)data->gz / MPU6050_GYRO_COUNTS_PER_DPS * DEG_TO_RAD;
+	}
     
     return I2C_OK;
 }
@@ -124,13 +178,14 @@ uint8_t GY86_ReadHMC5883L(GY86_HMC5883L_Data *data)
 {
     uint8_t buf[6];
     GY86_HMC5883L_Data sample;
+	float mag_raw[3],mag_cal[3];
+	uint8_t i, j;
 
     if (data == 0) {
         return I2C_ERROR;
     }
 	 // 1. 读原始数据：从0x03寄存器开始读6字节
-    if (I2C_ReadBytes(I2C1, HMC5883L_ADDR,
-                      0x03, 6, buf) != I2C_OK) {
+    if (I2C_ReadBytes(I2C1, HMC5883L_ADDR,0x03, 6, buf) != I2C_OK) {
         return I2C_ERROR;
     }
 
@@ -153,12 +208,76 @@ uint8_t GY86_ReadHMC5883L(GY86_HMC5883L_Data *data)
         return I2C_ERROR;
     }
 
-    // 4. 转换为高斯
-    sample.hx_g = sample.hx / 1090.0f;
-    sample.hy_g = sample.hy / 1090.0f;
-    sample.hz_g = sample.hz / 1090.0f;
+    //4.磁力计校准
+    // 减去磁力计硬铁零偏
+	mag_raw[0] = (float)sample.hx - s_mag_bias[0];
+	mag_raw[1] = (float)sample.hy - s_mag_bias[1];
+	mag_raw[2] = (float)sample.hz - s_mag_bias[2];
+
+	// 应用磁力计软铁校准矩阵
+	for (i = 0u; i < 3u; i++) {
+		mag_cal[i] = 0.0f;
+		for (j = 0u; j < 3u; j++) {
+			mag_cal[i] += s_mag_mat[i][j] * mag_raw[j];
+		}
+	}
+
+	// 5. 转换为高斯
+	sample.hx_g = mag_cal[0] / 1090.0f;
+	sample.hy_g = mag_cal[1] / 1090.0f;
+	sample.hz_g = mag_cal[2] / 1090.0f;
 
     *data = sample;
 
     return I2C_OK;
+}
+
+/**
+ * @brief  陀螺仪校准，测量零偏
+ * @param  void
+ * @retval 0/1 陀螺仪校准状态
+ */
+uint8_t GY86_CalGyro(void)
+{
+    GY86_MPU6050_Data data;
+    int64_t sum[3] = {0, 0, 0};
+    uint16_t num = 0u;
+    uint16_t retry = 0u;
+
+    g_gyro_cal_ok = 0u;
+
+    s_gyro_bias[0] = 0.0f;
+	s_gyro_bias[1] = 0.0f;
+    s_gyro_bias[2] = 0.0f;
+
+    // 等待MPU6050启动和温度初步稳定
+    Delay_ms(500);
+
+    // 开发板必须保持静止
+    while ((num < GYRO_CAL_NUM) && (retry < GYRO_CAL_RETRY)) {
+        if (GY86_ReadMPU6050(&data) == I2C_OK) {
+            sum[0] += data.gx;
+            sum[1] += data.gy;
+            sum[2] += data.gz;
+            num++;
+        }
+
+        retry++;
+		
+        // MPU6050当前输出速率为125Hz
+        Delay_ms(10);
+    }
+
+    if (num < GYRO_CAL_NUM) {
+        return 0u;
+    }
+
+    // 求三个轴的平均零偏
+    s_gyro_bias[0] = (float)sum[0] / (float)num;
+    s_gyro_bias[1] = (float)sum[1] / (float)num;
+    s_gyro_bias[2] = (float)sum[2] / (float)num;
+
+    g_gyro_cal_ok = 1u;
+
+    return 1u;
 }

@@ -8,12 +8,11 @@
 #include <os_trace.h>
 
 // 定义任务栈（静态，仅本文件可见）
-//static OS_STK StartTaskStk[64];
 static OS_STK PPMTaskStk[PPM_TASK_STK];
 static OS_STK MotorTaskStk[MOTOR_TASK_STK];
 static OS_STK SensorTaskStk[SENSOR_TASK_STK];
 static OS_STK BTTaskStk[BT_TASK_STK];
-OS_STK StartTaskStk[64];
+OS_STK StartTaskStk[START_TASK_STK];
 // 定义全局变量
 OS_EVENT *g_ppmSem;
 SensorData_t g_sensor;
@@ -39,7 +38,10 @@ void StartTask(void *p_arg)
     INT8U err;
 	//BSP初始
     BSP_Init();
-    //
+    //开发板保持静止，测量一次陀螺仪零偏
+	GY86_CalGyro();
+
+	//初始化SystemView
 	OS_TRACE_INIT();
     g_ppmSem = OSSemCreate(0);
 	g_motorRunSem = OSSemCreate(0);
@@ -141,6 +143,7 @@ void Task_Sensor_Read(void *p_arg)
         OS_EXIT_CRITICAL();
         OSTimeDlyHMSM(0, 0, 0, 10);//10ms周期，提高响应速度
     }
+
 }
 
 void Task_Motor_Control(void *p_arg)
@@ -179,27 +182,6 @@ void Task_Motor_Control(void *p_arg)
     }
 }
 
-//void Task_Bluetooth_TX(void *p_arg)
-//{
-//    (void)p_arg;
-//    float accel[3], gyro[3], mag[3], ms[3];
-//	#if OS_CRITICAL_METHOD == 3
-//    OS_CPU_SR cpu_sr = 0;   // 添加这一行
-//	#endif
-//	
-//    while (1) {
-//        OSTimeDlyHMSM(0, 0, 0, 50);   // 50ms 发送一次
-
-//        OS_ENTER_CRITICAL();
-//        accel[0] = g_sensor.mpu.ax_mps2; accel[1] = g_sensor.mpu.ay_mps2; accel[2] = g_sensor.mpu.az_mps2;
-//        gyro[0]  = g_sensor.mpu.gx_radps; gyro[1] = g_sensor.mpu.gy_radps; gyro[2] = g_sensor.mpu.gz_radps;
-//        mag[0]   = g_sensor.hmc.hx_g; mag[1] = g_sensor.hmc.hy_g; mag[2] = g_sensor.hmc.hz_g;
-//        OS_EXIT_CRITICAL();
-
-//        Bluetooth_SendData(accel, gyro, mag);
-//    }
-//}
-
 void Task_Bluetooth_TX(void *p_arg)
 {
     (void)p_arg;
@@ -227,11 +209,14 @@ void Task_Bluetooth_TX(void *p_arg)
         // 角速度，单位rad/s
         gyro[0] = g_sensor.mpu.gx_radps;gyro[1] = g_sensor.mpu.gy_radps;gyro[2] = g_sensor.mpu.gz_radps;
 
-        // 匿名上位机使用HMC5883L原始计数
-        mag[0] = g_sensor.hmc.hx;
-        mag[1] = g_sensor.hmc.hy;
-        mag[2] = g_sensor.hmc.hz;
-
+//        // 匿名上位机使用HMC5883L原始计数
+//        mag[0] = g_sensor.hmc.hx;
+//        mag[1] = g_sensor.hmc.hy;
+//        mag[2] = g_sensor.hmc.hz;
+		// 发送校准后的等效原始计数
+		mag[0] = (int16_t)(g_sensor.hmc.hx_g * 1090.0f);
+		mag[1] = (int16_t)(g_sensor.hmc.hy_g * 1090.0f);
+		mag[2] = (int16_t)(g_sensor.hmc.hz_g * 1090.0f);
         // 保存本次传感器读取状态
         mpu_valid =(g_mpu_read_status == I2C_OK) ? 1u : 0u;
 
@@ -242,3 +227,25 @@ void Task_Bluetooth_TX(void *p_arg)
         Bluetooth_SendData(accel,gyro,mag,mpu_valid,mag_valid);
     }
 }
+
+//对应HC蓝牙助手
+//void Task_Bluetooth_TX(void *p_arg)
+//{
+//    (void)p_arg;
+//    float accel[3], gyro[3], mag[3], ms[3];
+//	#if OS_CRITICAL_METHOD == 3
+//    OS_CPU_SR cpu_sr = 0;   // 添加这一行
+//	#endif
+//	
+//    while (1) {
+//        OSTimeDlyHMSM(0, 0, 0, 50);   // 50ms 发送一次
+
+//        OS_ENTER_CRITICAL();
+//        accel[0] = g_sensor.mpu.ax_mps2; accel[1] = g_sensor.mpu.ay_mps2; accel[2] = g_sensor.mpu.az_mps2;
+//        gyro[0]  = g_sensor.mpu.gx_radps; gyro[1] = g_sensor.mpu.gy_radps; gyro[2] = g_sensor.mpu.gz_radps;
+//        mag[0]   = g_sensor.hmc.hx_g; mag[1] = g_sensor.hmc.hy_g; mag[2] = g_sensor.hmc.hz_g;
+//        OS_EXIT_CRITICAL();
+
+//        Bluetooth_SendData(accel, gyro, mag);
+//    }
+//}

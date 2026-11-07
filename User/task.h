@@ -16,7 +16,7 @@
 #define MOTOR_TASK_STK     256
 #define SENSOR_TASK_STK    256
 #define BT_TASK_STK        512
-#define START_TASK_STK      64
+#define START_TASK_STK     256
 
 // 全局内核对象声明
 extern OS_EVENT *g_ppmSem;

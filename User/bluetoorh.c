@@ -66,7 +66,7 @@ static uint8_t is_tx_buffer_empty(void) {
 static uint8_t is_tx_buffer_full(void) {
     return ((tx_head + 1) % BLUETOOTH_TX_BUFFER_SIZE) == tx_tail;
 }
-
+                                                            
 // 非阻塞发送单个字节
 void Bluetooth_SendByte(uint8_t data) {
     // 等待缓冲区有空间
@@ -209,12 +209,10 @@ void Bluetooth_SendData(float *accel,float *gyro,int16_t *mag,uint8_t mpu_valid,
         frame01[3] = 13;
 
         // 按小端顺序写入6个S16数据
-        for (i = 0; i < 6; i++) {
-            frame01[4 + i * 2] =
-                (uint8_t)((uint16_t)sensor_data[i] & 0x00FFu);
-
-            frame01[5 + i * 2] =
-                (uint8_t)(((uint16_t)sensor_data[i] >> 8) & 0x00FFu);
+        for (i = 0; i < 6; i++)
+		{	
+			frame01[4 + i * 2] = (uint8_t)((uint16_t)sensor_data[i] & 0x00FFu);
+            frame01[5 + i * 2] = (uint8_t)(((uint16_t)sensor_data[i] >> 8) & 0x00FFu);
         }
 
         // SHOCK_STA，暂时未实现震动检测
@@ -259,11 +257,8 @@ void Bluetooth_SendData(float *accel,float *gyro,int16_t *mag,uint8_t mpu_valid,
 
     // MAG_X、MAG_Y、MAG_Z
     for (i = 0; i < 3; i++) {
-        frame02[4 + i * 2] =
-            (uint8_t)((uint16_t)sensor_data[i] & 0x00FFu);
-
-        frame02[5 + i * 2] =
-            (uint8_t)(((uint16_t)sensor_data[i] >> 8) & 0x00FFu);
+        frame02[4 + i * 2] =(uint8_t)((uint16_t)sensor_data[i] & 0x00FFu);
+        frame02[5 + i * 2] =(uint8_t)(((uint16_t)sensor_data[i] >> 8) & 0x00FFu);
     }
 
     /*
