@@ -205,7 +205,8 @@ void Task_Bluetooth_TX(void *p_arg)
 
         // 加速度，单位m/s²
         accel[0] = g_sensor.mpu.ax_mps2;accel[1] = g_sensor.mpu.ay_mps2;accel[2] = g_sensor.mpu.az_mps2;
-
+			// 加速度计校准期间发送原始计数
+//		accel[0] = (float)g_sensor.mpu.ax / 100.0f;accel[1] = (float)g_sensor.mpu.ay / 100.0f;accel[2] = (float)g_sensor.mpu.az / 100.0f;
         // 角速度，单位rad/s
         gyro[0] = g_sensor.mpu.gx_radps;gyro[1] = g_sensor.mpu.gy_radps;gyro[2] = g_sensor.mpu.gz_radps;
 

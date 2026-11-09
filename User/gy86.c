@@ -3,18 +3,32 @@
 #define GYRO_CAL_NUM 200u
 #define GYRO_CAL_RETRY 500u
 
+//// 加速度计零偏，单位为原始计数
+//static const float s_acc_bias[3] = {
+//    0.0f,
+//    0.0f,
+//    0.0f
+//};
+
+//// 加速度计每g对应的原始计数
+//static const float s_acc_scale[3] = {
+//    4096.0f,
+//    4096.0f,
+//    4096.0f
+//};
+
 // 加速度计零偏，单位为原始计数
 static const float s_acc_bias[3] = {
-    0.0f,
-    0.0f,
-    0.0f
+    -13.045f,
+    12.756f,
+    14.060f
 };
 
 // 加速度计每g对应的原始计数
 static const float s_acc_scale[3] = {
-    4096.0f,
-    4096.0f,
-    4096.0f
+    4084.751f,
+    4053.564f,
+    4091.171f
 };
 
 //// 磁力计硬铁零偏，单位为原始计数
