@@ -17,18 +17,32 @@
 //    4096.0f
 //};
 
-// 加速度计零偏，单位为原始计数
+//// 加速度计零偏，单位为原始计数
+//static const float s_acc_bias[3] = {
+//    -13.045f,
+//    12.756f,
+//    14.060f
+//};
+
+//// 加速度计每g对应的原始计数
+//static const float s_acc_scale[3] = {
+//    4084.751f,
+//    4053.564f,
+//    4091.171f
+//};
+
+/* 当前这块GY-86六面校准结果，单位：原始计数 */
 static const float s_acc_bias[3] = {
-    -13.045f,
-    12.756f,
-    14.060f
+    3.646875f,
+    0.575000f,
+    40.912500f
 };
 
-// 加速度计每g对应的原始计数
+/* 当前这块GY-86每g对应的原始计数 */
 static const float s_acc_scale[3] = {
-    4084.751f,
-    4053.564f,
-    4091.171f
+    4090.071875f,
+    4066.618750f,
+    4092.087500f
 };
 
 //// 磁力计硬铁零偏，单位为原始计数
@@ -115,8 +129,8 @@ uint8_t HMC5883L_Init(void){
     if (I2C_ReadBytes(I2C1, HMC5883L_ADDR,0x0A, 3, id) != I2C_OK) {return 0u;}
     if ((id[0] != 0x48u) || (id[1] != 0x34u) || (id[2] != 0x33u)) {return 0u;}
 	
-    // 配置寄存器A：平均值4，15Hz输出速率 
-    if (I2C_WriteByte(I2C1, HMC5883L_ADDR, 0x00, 0x50) != I2C_OK) return 0;
+    // 配置寄存器A：平均值4，75Hz输出速率 
+    if (I2C_WriteByte(I2C1, HMC5883L_ADDR, 0x00, 0x58) != I2C_OK) return 0;
     
     // 配置寄存器B：改为±1.3G量程 
     if (I2C_WriteByte(I2C1, HMC5883L_ADDR, 0x01, 0x20) != I2C_OK) return 0;

@@ -3,6 +3,8 @@
 
 #include "stm32f4xx.h"
 
+extern volatile uint8_t g_gy86_init_ok;
+
 void BSP_Init(void);        // 总初始化
 void BSP_DelayMs(uint32_t ms);  // 阻塞延时（仅用于启动前）
 void BSP_Motor_Calibrate(void);

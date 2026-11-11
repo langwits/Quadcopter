@@ -134,7 +134,7 @@ uint8_t I2C_WriteByte(I2C_TypeDef *I2Cx, uint8_t slaveAddr, uint8_t regAddr, uin
         }
     }
 
-    // 读取SR1、SR2，清除ADDR
+    // ！读取SR1、SR2，清除ADDR
     (void)I2Cx->SR1;
     (void)I2Cx->SR2;
 
@@ -171,13 +171,13 @@ uint8_t I2C_WriteByte(I2C_TypeDef *I2Cx, uint8_t slaveAddr, uint8_t regAddr, uin
 
 write_error:
 
-    // 发生错误后终止当前事务
+    // ！发生错误后终止当前事务
     I2C_GenerateSTOP(I2Cx, ENABLE);
     I2C_AcknowledgeConfig(I2Cx, ENABLE);
     I2C_NACKPositionConfig(I2Cx, I2C_NACKPosition_Current);
-    I2C_ClearFlag(I2Cx, I2C_FLAG_AF | I2C_FLAG_BERR | I2C_FLAG_OVR);
+    I2C_ClearFlag(I2Cx, I2C_FLAG_AF | I2C_FLAG_BERR | I2C_FLAG_ARLO | I2C_FLAG_OVR);
 
-    // 当前工程只使用I2C1，错误后立即恢复总线
+    // ！当前工程只使用I2C1，错误后立即恢复总线
     if (I2Cx == I2C1) {
         I2C1_Init();
     }
@@ -235,7 +235,7 @@ uint8_t I2C_ReadBytes(I2C_TypeDef *I2Cx, uint8_t slaveAddr, uint8_t regAddr, uin
             goto read_error;
         }
     }
-    // 读取SR1、SR2，清除ADDR
+    // ！读取SR1、SR2，清除ADDR
     (void)I2Cx->SR1;
     (void)I2Cx->SR2;
 
@@ -318,6 +318,7 @@ uint8_t I2C_ReadBytes(I2C_TypeDef *I2Cx, uint8_t slaveAddr, uint8_t regAddr, uin
      * 最后几个字节的处理顺序不同。
      */
 
+//增加了中断，更改了时序
     if (len == 1u) {
         // 单字节：清除ADDR前关闭ACK，然后产生STOP
         primask = __get_PRIMASK();

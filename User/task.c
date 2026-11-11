@@ -4,8 +4,10 @@
 #include "bluetooth.h"
 #include "motor.h"
 #include "remote_control.h"
+#include "attitude.h"
 #include "stm32f4xx.h"
 #include <os_trace.h>
+#include <math.h>
 
 // 定义任务栈（静态，仅本文件可见）
 static OS_STK PPMTaskStk[PPM_TASK_STK];
@@ -38,8 +40,10 @@ void StartTask(void *p_arg)
     INT8U err;
 	//BSP初始
     BSP_Init();
-    //开发板保持静止，测量一次陀螺仪零偏
-	GY86_CalGyro();
+    //进行陀螺仪零偏校准
+	if (g_gy86_init_ok != 0u) {
+		GY86_CalGyro();
+	}
 
 	//初始化SystemView
 	OS_TRACE_INIT();
@@ -106,11 +110,17 @@ void Task_PPM_Parse(void *p_arg)
 void Task_Sensor_Read(void *p_arg)
 {
     (void)p_arg;
+	float dt;
+	float roll;float pitch;float yaw;
 
+	uint32_t now_cycle;
+	uint32_t last_cycle = DWT->CYCCNT;
+
+	uint8_t attitude_valid = 0u;
+	
     GY86_MPU6050_Data  mpu = {0};
     GY86_HMC5883L_Data hmc = {0};
-    uint8_t mpu_ok;
-    uint8_t hmc_ok;
+    uint8_t mpu_ok,hmc_ok;
 
 	#if OS_CRITICAL_METHOD == 3
 		OS_CPU_SR cpu_sr = 0;
@@ -123,6 +133,34 @@ void Task_Sensor_Read(void *p_arg)
 
 		g_mpu_read_status = mpu_ok;
 		g_hmc_read_status = hmc_ok;
+		
+		attitude_valid = 0u;
+		if ((mpu_ok == I2C_OK) && (g_gyro_cal_ok != 0u)) {
+			now_cycle = DWT->CYCCNT;
+
+			dt = (float)((uint32_t)(now_cycle - last_cycle)) / (float)SystemCoreClock;
+
+			last_cycle = now_cycle;
+
+			/* I2C超时或第一次运行时避免异常dt */
+			if ((dt < 0.002f) || (dt > 0.05f)) {
+				dt = 0.01f;
+			}
+
+			//先用六轴,yaw会缓慢飘移
+			MadgwickAHRSupdateIMU(mpu.gx_radps,mpu.gy_radps,mpu.gz_radps,mpu.ax_mps2,mpu.ay_mps2,mpu.az_mps2,dt);
+
+			AttitudeGetEuler(&roll, &pitch, &yaw);
+			if (isfinite(q0) && isfinite(q1) && isfinite(q2) && isfinite(q3) && isfinite(roll) && isfinite(pitch) && isfinite(yaw)) {
+				attitude_valid = 1u;
+			} else {
+				q0 = 1.0f;
+				q1 = 0.0f;
+				q2 = 0.0f;
+				q3 = 0.0f;
+				attitude_valid = 0u;
+			}
+		}
         OS_ENTER_CRITICAL();
 
 		//2.根据读取状态改变全局传感器变量
@@ -134,12 +172,17 @@ void Task_Sensor_Read(void *p_arg)
         if (hmc_ok == I2C_OK) {
             g_sensor.hmc = hmc;
         }
-
-        //3.任意传感器读取成功，都表示产生了一次有效更新
-        if ((mpu_ok == I2C_OK) || (hmc_ok == I2C_OK)) {
-            g_sensor.updated = 1;
-        }
-
+		/*姿态解算成功，更新姿态解算结果*/
+		g_sensor.attitude.valid = attitude_valid;
+		if (attitude_valid != 0u) {
+			g_sensor.attitude.q0 = q0;
+			g_sensor.attitude.q1 = q1;
+			g_sensor.attitude.q2 = q2;
+			g_sensor.attitude.q3 = q3;
+			g_sensor.attitude.roll_rad  = roll;
+			g_sensor.attitude.pitch_rad = pitch;
+			g_sensor.attitude.yaw_rad   = yaw;
+		}
         OS_EXIT_CRITICAL();
         OSTimeDlyHMSM(0, 0, 0, 10);//10ms周期，提高响应速度
     }
@@ -150,7 +193,6 @@ void Task_Motor_Control(void *p_arg)
 {
     (void)p_arg;
 	uint8_t err;
-    GY86_MPU6050_Data mpu;
     uint16_t channels[8];
     uint8_t frame_ready;
 	#if OS_CRITICAL_METHOD == 3
@@ -159,22 +201,29 @@ void Task_Motor_Control(void *p_arg)
 	
     while (1) {
 		//等待 PPM 通知才运行
-		OSSemPend(g_motorRunSem, 0, &err);
+		OSSemPend(g_motorRunSem, OS_TICKS_PER_SEC / 10u, &err);
+
+		/* 100ms没有收到新的PPM帧，立即停止全部电机 */
+		if (err != OS_ERR_NONE) {
+			Motor_SetPulse(1000u);
+
+			OS_ENTER_CRITICAL();
+			g_ppm_frame_ready = 0u;
+			OS_EXIT_CRITICAL();
+
+			continue;
+		}
         // 读取最新的 PPM 通道值和传感器数据
         OS_ENTER_CRITICAL();
-        mpu = g_sensor.mpu;
-        for (int i = 0; i < 8; i++) channels[i] = g_ppm_channels[i];
+        for (int i = 0; i < 8; i++) {
+			channels[i] = g_ppm_channels[i];
+		}
         frame_ready = g_ppm_frame_ready;
+		g_ppm_frame_ready = 0u;
         OS_EXIT_CRITICAL();
 
-        if (frame_ready) {
-            // 执行姿态解算（需要你自己实现，这里省略）
-            // 假设得到欧拉角，然后调用混控
-            // 注意：混控函数需要用到 channels[0..3]
+        if (frame_ready!=0u) {
             Quadcopter_Mix(channels);
-            OS_ENTER_CRITICAL();
-            g_ppm_frame_ready = 0;   // 清除标志
-            OS_EXIT_CRITICAL();
         } else {
             // 无信号，停止电机
             Motor_SetPulse(1000);
@@ -182,6 +231,7 @@ void Task_Motor_Control(void *p_arg)
     }
 }
 
+#define RAD_TO_DEG 57.2957795f
 void Task_Bluetooth_TX(void *p_arg)
 {
     (void)p_arg;
@@ -190,8 +240,9 @@ void Task_Bluetooth_TX(void *p_arg)
     float gyro[3];
     int16_t mag[3];
 
-    uint8_t mpu_valid;
-    uint8_t mag_valid;
+    uint8_t mpu_valid,mag_valid;
+	float roll_deg,pitch_deg,yaw_deg;
+	uint8_t attitude_valid;
 
 #if OS_CRITICAL_METHOD == 3
     OS_CPU_SR cpu_sr = 0;
@@ -220,12 +271,18 @@ void Task_Bluetooth_TX(void *p_arg)
 		mag[2] = (int16_t)(g_sensor.hmc.hz_g * 1090.0f);
         // 保存本次传感器读取状态
         mpu_valid =(g_mpu_read_status == I2C_OK) ? 1u : 0u;
-
         mag_valid =(g_hmc_read_status == I2C_OK) ? 1u : 0u;
+		
+		//保存换算后的欧拉角
+		roll_deg  = g_sensor.attitude.roll_rad  * RAD_TO_DEG;
+		pitch_deg = g_sensor.attitude.pitch_rad * RAD_TO_DEG;
+		yaw_deg   = g_sensor.attitude.yaw_rad   * RAD_TO_DEG;
 
+		attitude_valid = g_sensor.attitude.valid;
         OS_EXIT_CRITICAL();
 
         Bluetooth_SendData(accel,gyro,mag,mpu_valid,mag_valid);
+		Bluetooth_SendAttitude(roll_deg,pitch_deg,yaw_deg,attitude_valid);
     }
 }
 

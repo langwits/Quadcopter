@@ -15,7 +15,6 @@ void RemoteControl_Init(void)
     GPIO_InitTypeDef GPIO_InitStruct;
     TIM_TimeBaseInitTypeDef TIM_TimeBaseStruct;
     TIM_ICInitTypeDef TIM_ICInitStruct;
-    NVIC_InitTypeDef NVIC_InitStruct;
     
     // 1. 使能时钟 Y
     RCC_AHB1PeriphClockCmd(RCC_AHB1Periph_GPIOA, ENABLE);

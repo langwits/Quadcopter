@@ -10,7 +10,7 @@
 #define I2C_ERROR  1  // 操作失败（超时或无应答）
 
 /**
- * @brief  初始化I2C1（用于GY-86，PB6=SCL，PB7=SDA）
+ * @brief  初始化I2C1（用于GY-86，PB8=SCL，PB9=SDA）
  * @param  无
  * @retval 无
  */

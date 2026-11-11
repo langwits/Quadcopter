@@ -2,7 +2,6 @@
 
 // 蓝牙接收缓冲区
 char bluetooth_rx_buffer[BLUETOOTH_RX_BUFFER_SIZE];
-
 // 发送环形缓冲区
 static uint8_t bluetooth_tx_buffer[BLUETOOTH_TX_BUFFER_SIZE];
 static volatile uint16_t tx_head = 0;
@@ -95,22 +94,22 @@ void Bluetooth_SendString(char* str)
     }
 }
 
-// 极快整数转字符串（替代 snprintf）
-static void Int2Str(int32_t num, char *str, uint8_t *len)
-{
-    char buf[12];
-    uint8_t i = 0, j;
-    uint8_t neg = 0;
+//// 极快整数转字符串（替代 snprintf）
+//static void Int2Str(int32_t num, char *str, uint8_t *len)
+//{
+//    char buf[12];
+//    uint8_t i = 0, j;
+//    uint8_t neg = 0;
 
-    if (num < 0) { neg = 1; num = -num; }
-    if (num == 0) buf[i++] = '0';
-    while (num) { buf[i++] = (num % 10) + '0'; num /= 10; }
-    if (neg) buf[i++] = '-';
+//    if (num < 0) { neg = 1; num = -num; }
+//    if (num == 0) buf[i++] = '0';
+//    while (num) { buf[i++] = (num % 10) + '0'; num /= 10; }
+//    if (neg) buf[i++] = '-';
 
-    for (j = 0; j < i; j++) str[j] = buf[i - j - 1];
-    str[i] = 0;
-    *len = i;
-}
+//    for (j = 0; j < i; j++) str[j] = buf[i - j - 1];
+//    str[i] = 0;
+//    *len = i;
+//}
 //// 非阻塞发送传感器数据
 //void Bluetooth_SendData(float* accel, float* gyro, float* mag) {
 ////    char buffer[512];
@@ -208,11 +207,11 @@ void Bluetooth_SendData(float *accel,float *gyro,int16_t *mag,uint8_t mpu_valid,
         // 有效数据长度：6个S16 + 1个状态字节
         frame01[3] = 13;
 
-        // 按小端顺序写入6个S16数据
+        // 与参考工程一致：6个S16均按小端序（低字节在前）写入
         for (i = 0; i < 6; i++)
 		{	
-			frame01[4 + i * 2] = (uint8_t)((uint16_t)sensor_data[i] & 0x00FFu);
-            frame01[5 + i * 2] = (uint8_t)(((uint16_t)sensor_data[i] >> 8) & 0x00FFu);
+			frame01[4 + i * 2] = (uint8_t)((uint16_t)sensor_data[i] & 0xFFu);
+			frame01[5 + i * 2] = (uint8_t)(((uint16_t)sensor_data[i] >> 8) & 0xFFu);
         }
 
         // SHOCK_STA，暂时未实现震动检测
@@ -330,4 +329,45 @@ void USART1_IRQHandler(void)
     }
 	// 告诉uC/OS-II：退出中断，执行任务调度
     OSIntExit();
+}
+
+void Bluetooth_SendAttitude(float roll_deg,float pitch_deg,float yaw_deg,uint8_t fusion_valid)
+{
+    uint8_t frame03[13] = {0};
+    int16_t angle[3];
+    uint16_t raw;
+    uint8_t i;
+    uint8_t sc = 0u;
+    uint8_t ac = 0u;
+
+    angle[0] = (int16_t)(roll_deg  * 100.0f);
+    angle[1] = (int16_t)(pitch_deg * 100.0f);
+    angle[2] = (int16_t)(yaw_deg   * 100.0f);
+
+    frame03[0] = 0xAA;
+    frame03[1] = 0xFF;
+    frame03[2] = 0x03;
+    /* 与参考工程一致：3个S16欧拉角 + 1个融合状态，共7字节 */
+    frame03[3] = 7u;
+
+    /* Roll、Pitch、Yaw，小端序（低字节在前） */
+    for (i = 0u; i < 3u; i++) {
+        raw = (uint16_t)angle[i];
+		frame03[4u + i * 2u] = (uint8_t)(raw & 0xFFu);
+		frame03[5u + i * 2u] = (uint8_t)(raw >> 8);
+    }
+
+    frame03[10] = (fusion_valid != 0u) ? 1u : 0u;
+
+    for (i = 0u; i < 11u; i++) {
+        sc = (uint8_t)(sc + frame03[i]);
+        ac = (uint8_t)(ac + sc);
+    }
+
+    frame03[11] = sc;
+    frame03[12] = ac;
+
+    for (i = 0u; i < sizeof(frame03); i++) {
+        Bluetooth_SendByte(frame03[i]);
+    }
 }

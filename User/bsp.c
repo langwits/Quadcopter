@@ -50,7 +50,7 @@ void BSP_NVIC_Prio(void){
 
 	// 3. 设置其他外设中断优先级（示例）
 	NVIC_SetPriority(TIM2_IRQn, 1);    // PPM 捕获，高于 PendSV
-    // NVIC_SetPriority(USART1_IRQn, 2);  // 蓝牙接收，USART1 接收中断暂不使能 NVIC（当前工程未实现 USART1_IRQHandler）
+    // NVIC_SetPriority(USART1_IRQn, 2);  /* USART1中断优先级在USART1_Init()中配置并使能 */
 
 	// 4. 使能外设中断
     NVIC_EnableIRQ(TIM2_IRQn);

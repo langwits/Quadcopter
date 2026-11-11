@@ -729,6 +729,16 @@
               <FileType>5</FileType>
               <FilePath>.\User\task.h</FilePath>
             </File>
+            <File>
+              <FileName>attitude.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\attitude.c</FilePath>
+            </File>
+            <File>
+              <FileName>attitude.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>.\User\attitude.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

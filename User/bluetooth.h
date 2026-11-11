@@ -24,6 +24,7 @@ void Bluetooth_SendData(float *accel,float *gyro,int16_t *mag,uint8_t mpu_valid,
 
 // 串口1中断处理函数
 void USART1_IRQHandler(void);
+void Bluetooth_SendAttitude(float roll_deg,float pitch_deg, float yaw_deg,uint8_t fusion_valid);
 
 // 蓝牙接收缓冲区
 extern char bluetooth_rx_buffer[BLUETOOTH_RX_BUFFER_SIZE];

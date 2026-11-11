@@ -21,11 +21,24 @@
 // 全局内核对象声明
 extern OS_EVENT *g_ppmSem;
 
+typedef struct {
+    float q0;
+    float q1;
+    float q2;
+    float q3;
+
+    float roll_rad;
+    float pitch_rad;
+    float yaw_rad;
+
+    uint8_t valid;
+} AttitudeData_t;
+
 // 共享数据结构声明
 typedef struct {
     GY86_MPU6050_Data  mpu;
     GY86_HMC5883L_Data hmc;
-    uint8_t            updated;
+	 AttitudeData_t     attitude;
 } SensorData_t;
 
 extern SensorData_t g_sensor;
