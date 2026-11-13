@@ -9,6 +9,17 @@
 // 设备I2C地址
 #define MPU6050_ADDR     0x68
 #define HMC5883L_ADDR    0x1E
+/*
+ * HMC读取状态：
+ * I2C_OK=0：获得一组新的有效磁场数据
+ * I2C_ERROR=1：I2C通信或数据异常
+ * HMC_READ_WAIT=2：没有新数据或刚完成LOCK恢复
+ */
+#define HMC_READ_WAIT    2u
+
+extern volatile uint8_t g_mpu_init_ok;
+extern volatile uint8_t g_hmc_init_ok;
+
 // MS5611的I2C地址是0x77 (7位地址)
 //#define MS5611_ADDR      0x77 
 

@@ -3,6 +3,9 @@
 #define GYRO_CAL_NUM 200u
 #define GYRO_CAL_RETRY 500u
 
+volatile uint8_t g_mpu_init_ok = 0u;
+volatile uint8_t g_hmc_init_ok = 0u;
+
 //// 加速度计零偏，单位为原始计数
 //static const float s_acc_bias[3] = {
 //    0.0f,
@@ -31,14 +34,14 @@
 //    4091.171f
 //};
 
-/* 当前这块GY-86六面校准结果，单位：原始计数 */
+// 加速度计零偏，单位为原始计数
 static const float s_acc_bias[3] = {
     3.646875f,
     0.575000f,
     40.912500f
 };
 
-/* 当前这块GY-86每g对应的原始计数 */
+// 加速度计每g对应的原始计数
 static const float s_acc_scale[3] = {
     4090.071875f,
     4066.618750f,
@@ -59,17 +62,30 @@ static const float s_acc_scale[3] = {
 //    {0.0f, 0.0f, 1.0f}
 //};
 // 磁力计椭球校准参数（由工具自动生成）
+//// 应用方式: calibrated = s_mag_mat * (raw - s_mag_bias)
+//static const float s_mag_bias[3] = {
+//    -118.6541250f,
+//    -45.2862966f,
+//    -10.4721009f
+//};
+
+//static const float s_mag_mat[3][3] = {
+//    {0.9512561f, -0.0026886f, 0.0062426f},
+//    {-0.0026886f, 0.9598820f, 0.0039115f},
+//    {0.0062426f, 0.0039115f, 1.0952438f}
+//};
+// 磁力计椭球校准参数（由工具自动生成）
 // 应用方式: calibrated = s_mag_mat * (raw - s_mag_bias)
 static const float s_mag_bias[3] = {
-    -118.6541250f,
-    -45.2862966f,
-    -10.4721009f
+    -260.1195183f,
+    -33.3416185f,
+    132.7649294f
 };
 
 static const float s_mag_mat[3][3] = {
-    {0.9512561f, -0.0026886f, 0.0062426f},
-    {-0.0026886f, 0.9598820f, 0.0039115f},
-    {0.0062426f, 0.0039115f, 1.0952438f}
+    {0.9537764f, -0.0027716f, -0.0010858f},
+    {-0.0027716f, 0.9625955f, -0.0012430f},
+    {-0.0010858f, -0.0012430f, 1.0892169f}
 };
 
 static float s_gyro_bias[3] = {0.0f,0.0f,0.0f};
@@ -148,9 +164,10 @@ uint8_t HMC5883L_Init(void){
 //
 uint8_t GY86_Init(void){
 	I2C1_Init();
-	if(MPU6050_Init() == 0) return 0;
-	if(HMC5883L_Init() == 0) return 0;
-	return 1;
+	g_mpu_init_ok = MPU6050_Init();
+    g_hmc_init_ok = HMC5883L_Init();
+
+    return ((g_mpu_init_ok != 0u) && (g_hmc_init_ok != 0u)) ? 1u : 0u;
 }
 
 
@@ -208,10 +225,10 @@ uint8_t GY86_ReadHMC5883L(GY86_HMC5883L_Data *data)
     GY86_HMC5883L_Data sample;
 	float mag_raw[3],mag_cal[3];
 	uint8_t i, j;
-
+	
     if (data == 0) {
-        return I2C_ERROR;
-    }
+		return I2C_ERROR;
+	}
 	 // 1. 读原始数据：从0x03寄存器开始读6字节
     if (I2C_ReadBytes(I2C1, HMC5883L_ADDR,0x03, 6, buf) != I2C_OK) {
         return I2C_ERROR;

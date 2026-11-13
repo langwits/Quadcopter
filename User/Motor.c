@@ -20,11 +20,26 @@ void Delay_Ms(uint32_t ms) {
 }
 
 
+static uint16_t Motor_LimitPulse(int32_t pulse)
+{
+	if (pulse < MIN_PULSE_US) { pulse = MIN_PULSE_US;} 
+	else if (pulse > MAX_PULSE_US) { pulse = MAX_PULSE_US; }
+
+	return (uint16_t)pulse;
+}
+
+void Motor_SetFour(uint16_t m1, uint16_t m2, uint16_t m3, uint16_t m4)
+{
+	TIM3->CCR1 = Motor_LimitPulse(m1);
+	TIM3->CCR2 = Motor_LimitPulse(m2);
+	TIM3->CCR3 = Motor_LimitPulse(m3);
+	TIM3->CCR4 = Motor_LimitPulse(m4);
+}
+
 // 设置PWM脉冲宽度（控制电机转速）Y
 void Motor_SetPulse(uint16_t pulse) {
     // 限制脉冲范围，防止电调异常
-    if (pulse < MIN_PULSE_US) pulse = MIN_PULSE_US;
-    if (pulse > MAX_PULSE_US) pulse = MAX_PULSE_US;
+    pulse = Motor_LimitPulse(pulse);
     TIM3->CCR1 = pulse; // 更新比较寄存器，实时调整脉宽
     TIM3->CCR2 = pulse;
     TIM3->CCR3 = pulse;

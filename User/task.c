@@ -41,7 +41,7 @@ void StartTask(void *p_arg)
 	//BSP初始
     BSP_Init();
     //进行陀螺仪零偏校准
-	if (g_gy86_init_ok != 0u) {
+	if (g_mpu_init_ok != 0u) {
 		GY86_CalGyro();
 	}
 
@@ -130,6 +130,7 @@ void Task_Sensor_Read(void *p_arg)
         //1.分别读取两个传感器，并保存返回状态
 		mpu_ok = GY86_ReadMPU6050(&mpu);
 		hmc_ok = GY86_ReadHMC5883L(&hmc);
+		
 
 		g_mpu_read_status = mpu_ok;
 		g_hmc_read_status = hmc_ok;
@@ -137,7 +138,7 @@ void Task_Sensor_Read(void *p_arg)
 		attitude_valid = 0u;
 		if ((mpu_ok == I2C_OK) && (g_gyro_cal_ok != 0u)) {
 			now_cycle = DWT->CYCCNT;
-
+	
 			dt = (float)((uint32_t)(now_cycle - last_cycle)) / (float)SystemCoreClock;
 
 			last_cycle = now_cycle;
@@ -147,9 +148,14 @@ void Task_Sensor_Read(void *p_arg)
 				dt = 0.01f;
 			}
 
-			//先用六轴,yaw会缓慢飘移
-			MadgwickAHRSupdateIMU(mpu.gx_radps,mpu.gy_radps,mpu.gz_radps,mpu.ax_mps2,mpu.ay_mps2,mpu.az_mps2,dt);
-
+			if (hmc_ok == I2C_OK) {
+				// 磁力计正常，使用九轴Madgwick
+				MadgwickAHRSupdate(mpu.gx_radps,mpu.gy_radps,mpu.gz_radps,mpu.ax_mps2,mpu.ay_mps2,mpu.az_mps2,hmc.hx_g,hmc.hy_g,hmc.hz_g,dt);
+			} else {
+				// 磁力计异常，使用六轴Madgwick
+				MadgwickAHRSupdateIMU(mpu.gx_radps,mpu.gy_radps,mpu.gz_radps,mpu.ax_mps2,mpu.ay_mps2,mpu.az_mps2,dt);
+			}
+			
 			AttitudeGetEuler(&roll, &pitch, &yaw);
 			if (isfinite(q0) && isfinite(q1) && isfinite(q2) && isfinite(q3) && isfinite(roll) && isfinite(pitch) && isfinite(yaw)) {
 				attitude_valid = 1u;

@@ -92,7 +92,7 @@ extern  "C" {                                    /* See Note #1.                
 #endif
 
 #ifndef  __TARGET_FPU_SOFTVFP
-#define  OS_CPU_ARM_FP_EN              0u
+#define  OS_CPU_ARM_FP_EN              1u//用九轴madgwick的时候要更改成1
 #else
 #define  OS_CPU_ARM_FP_EN              0u
 #endif
